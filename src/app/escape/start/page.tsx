@@ -41,11 +41,22 @@ function EscapeStartContent() {
   const restoredRef = useRef(false);
 
   useEffect(() => {
-    if (!fromTrip || restoredRef.current) {
+    if (!fromTrip) {
+      setReady(true);
+      return;
+    }
+    if (restoredRef.current) {
       setReady(true);
       return;
     }
     restoredRef.current = true;
+
+    // URL is upgraded to ?from=trip after the first reveal in this tab —
+    // keep the in-memory wizard (including the bag animation) intact.
+    if (answers && preferences && recommendations.length > 0) {
+      setReady(true);
+      return;
+    }
 
     const draft = resolveRevealDraft(encodedTrip);
     if (!draft) {
@@ -66,7 +77,7 @@ function EscapeStartContent() {
     setReady(true);
     // Drop the bulky trip payload once the draft is in sessionStorage.
     if (encodedTrip) router.replace("/escape/start?from=trip");
-  }, [fromTrip, encodedTrip, router]);
+  }, [fromTrip, encodedTrip, router, answers, preferences, recommendations.length]);
 
   // Keep history pointing at a restoreable reveal URL so browser-back from
   // the trip page lands on the three options instead of a blank survey.
