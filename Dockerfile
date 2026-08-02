@@ -25,7 +25,7 @@ RUN npm install --omit=dev
 # Copy built files from builder
 COPY --from=builder /app/.next ./.next
 COPY --from=builder /app/public ./public
-COPY --from=builder /app/next.config.ts ./next.config.ts
+COPY --from=builder /app/next.config.js ./next.config.js
 
 # Expose the port Cloud Run expects
 EXPOSE 8080
