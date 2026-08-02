@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useEffect, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { motion } from "framer-motion";
 import SurveyStep from "@/components/escape/SurveyStep";
 import TripTypeStep from "@/components/escape/TripTypeStep";
@@ -10,19 +10,74 @@ import MysteryBagReveal from "@/components/escape/MysteryBagReveal";
 import { scoreArchetype } from "@/lib/escape/archetypes";
 import { recommend, preferencesToInput, type Recommendation } from "@/lib/escape/recommend";
 import { encodeTrip } from "@/lib/escape/tripEncoding";
+import {
+  clearSessionDraft,
+  resolveRevealDraft,
+  saveSessionDraft,
+  type EscapeSessionDraft,
+} from "@/lib/escape/sessionDraft";
 import type { EscapeProfile, SurveyAnswers, TripPreferences, TripResult } from "@/lib/escape/types";
 
 type Stage = "survey" | "trip-type" | "loading" | "reveal";
 
-export default function EscapeStartPage() {
+function rebuildRecommendations(draft: EscapeSessionDraft): Recommendation[] {
+  const archetypeId = scoreArchetype(draft.answers);
+  return recommend(preferencesToInput(draft.preferences, archetypeId)).recommendations;
+}
+
+function EscapeStartContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const fromTrip = searchParams.get("from") === "trip";
+  const encodedTrip = searchParams.get("d");
+
   const [stage, setStage] = useState<Stage>("survey");
   const [answers, setAnswers] = useState<SurveyAnswers | null>(null);
   const [profile, setProfile] = useState<EscapeProfile | null>(null);
   const [preferences, setPreferences] = useState<TripPreferences | null>(null);
   const [recommendations, setRecommendations] = useState<Recommendation[]>([]);
+  const [startAtOptions, setStartAtOptions] = useState(false);
+  const [ready, setReady] = useState(!fromTrip);
+  const restoredRef = useRef(false);
+
+  useEffect(() => {
+    if (!fromTrip || restoredRef.current) {
+      setReady(true);
+      return;
+    }
+    restoredRef.current = true;
+
+    const draft = resolveRevealDraft(encodedTrip);
+    if (!draft) {
+      // Stale back-link with nothing to restore — start clean.
+      clearSessionDraft();
+      router.replace("/escape/start");
+      setReady(true);
+      return;
+    }
+
+    saveSessionDraft(draft);
+    setAnswers(draft.answers);
+    setProfile(draft.profile ?? null);
+    setPreferences(draft.preferences);
+    setRecommendations(rebuildRecommendations(draft));
+    setStartAtOptions(true);
+    setStage("reveal");
+    setReady(true);
+    // Drop the bulky trip payload once the draft is in sessionStorage.
+    if (encodedTrip) router.replace("/escape/start?from=trip");
+  }, [fromTrip, encodedTrip, router]);
+
+  // Keep history pointing at a restoreable reveal URL so browser-back from
+  // the trip page lands on the three options instead of a blank survey.
+  useEffect(() => {
+    if (stage !== "reveal" || fromTrip) return;
+    router.replace("/escape/start?from=trip");
+  }, [stage, fromTrip, router]);
 
   const handleSurveyComplete = (finishedAnswers: SurveyAnswers, finishedProfile: EscapeProfile) => {
+    clearSessionDraft();
+    setStartAtOptions(false);
     setAnswers(finishedAnswers);
     setProfile(finishedProfile);
     setStage("trip-type");
@@ -34,6 +89,13 @@ export default function EscapeStartPage() {
     const archetypeId = scoreArchetype(answers);
     const result = recommend(preferencesToInput(finishedPreferences, archetypeId));
     setRecommendations(result.recommendations);
+    saveSessionDraft({
+      answers,
+      preferences: finishedPreferences,
+      profile: profile ?? undefined,
+      createdAt: Date.now(),
+    });
+    setStartAtOptions(false);
     setStage("loading");
   };
 
@@ -48,8 +110,30 @@ export default function EscapeStartPage() {
       profile: profile ?? undefined,
       createdAt: Date.now(),
     };
+    saveSessionDraft({
+      answers,
+      preferences,
+      profile: profile ?? undefined,
+      createdAt: trip.createdAt,
+    });
     router.push(`/escape/trip?d=${encodeTrip(trip)}`);
   };
+
+  const handleAdjust = () => {
+    setStartAtOptions(false);
+    setStage("trip-type");
+  };
+
+  if (!ready) {
+    return (
+      <div className="min-h-screen bg-[#b7a58c] flex items-center justify-center">
+        <div
+          className="w-10 h-10 rounded-full border-2 animate-spin"
+          style={{ borderColor: "#dcff73", borderTopColor: "transparent" }}
+        />
+      </div>
+    );
+  }
 
   const isWarmStage = stage === "survey" || stage === "trip-type";
 
@@ -101,10 +185,28 @@ export default function EscapeStartPage() {
             recommendations={recommendations}
             preferences={preferences}
             onPick={handlePick}
-            onAdjust={() => setStage("trip-type")}
+            onAdjust={handleAdjust}
+            startAtOptions={startAtOptions}
           />
         )}
       </motion.div>
     </div>
+  );
+}
+
+export default function EscapeStartPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-[#b7a58c] flex items-center justify-center">
+          <div
+            className="w-10 h-10 rounded-full border-2 animate-spin"
+            style={{ borderColor: "#dcff73", borderTopColor: "transparent" }}
+          />
+        </div>
+      }
+    >
+      <EscapeStartContent />
+    </Suspense>
   );
 }

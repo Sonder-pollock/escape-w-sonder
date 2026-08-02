@@ -14,14 +14,22 @@ interface MysteryBagRevealProps {
   preferences: TripPreferences;
   onPick: (recommendation: Recommendation) => void;
   onAdjust: () => void;
+  /** Skip the bag rip when restoring a prior reveal session. */
+  startAtOptions?: boolean;
 }
 
-export default function MysteryBagReveal({ recommendations, preferences, onPick, onAdjust }: MysteryBagRevealProps) {
-  const [stage, setStage] = useState<"bag" | "ripping" | "options">("bag");
-  const [progress, setProgress] = useState(0);
+export default function MysteryBagReveal({
+  recommendations,
+  preferences,
+  onPick,
+  onAdjust,
+  startAtOptions = false,
+}: MysteryBagRevealProps) {
+  const [stage, setStage] = useState<"bag" | "ripping" | "options">(startAtOptions ? "options" : "bag");
+  const [progress, setProgress] = useState(startAtOptions ? 1 : 0);
   const bagRef = useRef<HTMLDivElement>(null);
   const dragging = useRef(false);
-  const hasRipped = useRef(false);
+  const hasRipped = useRef(startAtOptions);
   const revealTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => () => {

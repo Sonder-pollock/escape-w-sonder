@@ -152,7 +152,7 @@ function TripContent() {
           />
         </div>
         <Link
-          href="/escape"
+          href={`/escape/start?from=trip&d=${encodeURIComponent(encoded)}`}
           className="absolute top-6 left-6 text-xs px-3 py-1.5 rounded-full backdrop-blur-sm"
           style={{ background: "rgba(10,10,11,0.5)", border: "1px solid rgba(255,255,255,0.15)" }}
         >
